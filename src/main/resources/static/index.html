@@ -204,11 +204,18 @@
   let reconnectAttempts = 0;
   let manualClose   = false;
 
-  let player        = null;
-  let playerReady   = false;
+  let player         = null;
+  let playerReady    = false;
   let playerUnlocked = false;    // set after first user gesture
-  let applyingRemote = false;    // true while applying a remote command
-  let pendingSync   = null;      // { time, playing } applied once player ready
+  let suppressUntil  = 0;        // ignore onStateChange until this timestamp
+  let pendingSync    = null;     // { time, playing } applied once player ready
+
+  // Ignore YouTube state events we triggered ourselves, for a short window.
+  // YouTube fires onStateChange ASYNCHRONOUSLY after a command, so we can't use
+  // a synchronous flag — that caused an infinite play/pause echo loop.
+  function markSuppressed(ms) {
+    suppressUntil = Math.max(suppressUntil, Date.now() + ms);
+  }
 
   // ── YouTube IFrame API (audio only) ──────────────────────────────────────
   function onYouTubeIframeAPIReady() {
@@ -222,21 +229,18 @@
           if (pendingSync) {
             const s = pendingSync;
             pendingSync = null;
-            applyingRemote = true;
-            player.seekTo(s.time, true);
-            if (s.playing) player.playVideo(); else player.pauseVideo();
-            applyingRemote = false;
+            applyRemote(s.time, s.playing);
           } else if (currentMedia) {
             // Media was requested before the API was ready
             loadMedia(currentMedia, 0, false);
           }
         },
         onStateChange: (event) => {
-          if (applyingRemote) return;
+          if (Date.now() < suppressUntil) return;
           const state = event.data;
           if (state === YT.PlayerState.PLAYING) {
             send({ type: 'play', roomId: currentRoom, username, time: player.getCurrentTime() });
-          } else if (state === YT.PlayerState.PAUSED) {
+          } else if (state === YT.PlayerState.PAUSED && currentMedia) {
             send({ type: 'pause', roomId: currentRoom, username, time: player.getCurrentTime() });
           }
         }
@@ -278,28 +282,30 @@
   // Unlock audio playback on the first user gesture (browser autoplay policy).
   function unlockAudio() {
     playerUnlocked = true;
-    if (player && playerReady) {
-      player.playVideo();
-      player.pauseVideo();
-      player.seekTo(0, true);
+    if (player && playerReady && !currentMedia) {
+      // Load a tiny placeholder track quietly so later play() has a media element
+      player.cueVideoById('dQw4w9WgXcQ', 0);
+      markSuppressed(500);
     }
   }
 
-  // Safety net for the autoplay policy on remote clients.
-  function unlockAndPlay(time, playing) {
-    const apply = () => {
-      applyingRemote = true;
-      player.seekTo(time, true);
-      if (playing) player.playVideo(); else player.pauseVideo();
-      applyingRemote = false;
-    };
-    if (playing && !playerUnlocked) {
-      // Play muted first; most browsers allow muted autoplay
-      player.mute();
-      apply();
-      setTimeout(() => { player.unMute(); playerUnlocked = true; }, 120);
+  // Apply a remote play/pause/seek while suppressing our own onStateChange echo.
+  // Apply a remote play/pause/seek while suppressing our own onStateChange echo.
+  function applyRemote(time, playing) {
+    if (!player || !playerReady) return;
+    markSuppressed(1500);
+    if (time > 0) player.seekTo(time, true);
+    if (playing) {
+      if (!playerUnlocked) {
+        // Most browsers allow muted autoplay; unmute shortly after
+        player.mute();
+        player.playVideo();
+        setTimeout(() => { player.unMute(); playerUnlocked = true; }, 150);
+      } else {
+        player.playVideo();
+      }
     } else {
-      apply();
+      player.pauseVideo();
     }
   }
 
@@ -343,16 +349,11 @@
           break;
 
         case 'play':
-          ensureReady(() => unlockAndPlay(data.time, true));
+          ensureReady(() => applyRemote(data.time, true));
           break;
 
         case 'pause':
-          ensureReady(() => {
-            applyingRemote = true;
-            player.pauseVideo();
-            if (data.time > 0) player.seekTo(data.time, true);
-            applyingRemote = false;
-          });
+          ensureReady(() => applyRemote(data.time, false));
           break;
 
         case 'chat':
@@ -406,23 +407,26 @@
     if (currentMedia !== normalized) {
       currentMedia = normalized;
       if (playerReady) {
-        applyingRemote = true;
+        markSuppressed(2000);
         player.loadVideoById(vid, Math.floor(time) || 0);
-        if (playing) { applyingRemote = false; unlockAndPlay(time, true); return; }
-        player.pauseVideo();
-        applyingRemote = false;
+        try { setNowPlaying('♪ ' + (player.getVideoData().title || 'Audio')); } catch (e) {}
+        if (playing) {
+          if (!playerUnlocked) {
+            player.mute();
+            player.playVideo();
+            setTimeout(() => { player.unMute(); playerUnlocked = true; }, 150);
+          } else {
+            player.playVideo();
+          }
+        } else {
+          player.pauseVideo();
+        }
       } else {
         pendingSync = { time, playing };
       }
     } else {
       // Same audio, just re-sync position/state
-      if (playing) unlockAndPlay(time, true);
-      else {
-        applyingRemote = true;
-        player.seekTo(time, true);
-        player.pauseVideo();
-        applyingRemote = false;
-      }
+      applyRemote(time, playing);
     }
   }
 
@@ -470,16 +474,15 @@
   function playAudio() {
     if (!currentRoom) return;
     unlockAudio();
-    let t = 0;
-    if (playerReady) { t = player.getCurrentTime() || 0; player.playVideo(); }
-    send({ type: 'play', roomId: currentRoom, username, time: t });
+    if (playerReady) player.playVideo();
+    // No manual send: onStateChange fires for the sender and broadcasts once,
+    // so remote clients get the exact same currentTime.
   }
 
   function pauseAudio() {
     if (!currentRoom) return;
-    let t = 0;
-    if (playerReady) { t = player.getCurrentTime() || 0; player.pauseVideo(); }
-    send({ type: 'pause', roomId: currentRoom, username, time: t });
+    if (playerReady) player.pauseVideo();
+    // No manual send: onStateChange handles the broadcast.
   }
 
   function copyInvite() {
