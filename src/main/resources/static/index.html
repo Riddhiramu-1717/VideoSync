@@ -22,7 +22,6 @@
       padding: 24px;
       background: rgba(255, 255, 255, 0.06);
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
-      backdrop-filter: blur(14px);
       text-align: center;
       position: relative;
     }
@@ -121,8 +120,15 @@
 
     .muted-note { font-size: 0.75rem; color: #9ca; margin-top: 6px; }
 
-    /* The YouTube player is hidden — we only want the audio */
-    #player { position: absolute; width: 1px; height: 1px; left: -9999px; top: 0; }
+    /* The YouTube player is hidden — we only want the audio.
+   Kept in normal flow to avoid off-screen compositing glitches/flicker. */
+    #player {
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body>
@@ -206,9 +212,10 @@
 
   let player         = null;
   let playerReady    = false;
-  let playerUnlocked = false;    // set after first user gesture
-  let suppressUntil  = 0;        // ignore onStateChange until this timestamp
-  let pendingSync    = null;     // { time, playing } applied once player ready
+  let hasGesture     = false;     // user clicked/tapped somewhere on the page
+  let audioBlocked   = true;      // true until the browser grants audio
+  let suppressUntil  = 0;         // ignore onStateChange until this timestamp
+  let pendingSync    = null;      // { time, playing } applied once player ready
 
   // Ignore YouTube state events we triggered ourselves, for a short window.
   // YouTube fires onStateChange ASYNCHRONOUSLY after a command, so we can't use
@@ -279,33 +286,47 @@
     nowPlayingEl.textContent = title ? `♪ ${title}` : 'No audio loaded yet — paste a YouTube link above.';
   }
 
-  // Unlock audio playback on the first user gesture (browser autoplay policy).
+  // Called on a REAL user gesture (button click / any click on the page).
+  // Browsers only allow unmuted playback inside a user gesture, so we wait for
+  // one before un-muting. Before any gesture we always play muted so sync works.
   function unlockAudio() {
-    playerUnlocked = true;
-    if (player && playerReady && !currentMedia) {
-      // Load a tiny placeholder track quietly so later play() has a media element
-      player.cueVideoById('dQw4w9WgXcQ', 0);
-      markSuppressed(500);
+    hasGesture = true;
+    if (!player || !playerReady) { audioBlocked = true; return; }
+    audioBlocked = false;
+    try { player.unMute(); } catch (e) {}
+    if (shouldBePlaying && player.getPlayerState?.() !== YT.PlayerState.PLAYING) {
+      player.playVideo();
     }
+    setStatus('Connected ✓');
   }
 
+  // Any click/keypress anywhere counts as the unlock gesture.
+  document.addEventListener('pointerdown', unlockAudio, { passive: true });
+  document.addEventListener('keydown', unlockAudio, { passive: true });
+
   // Apply a remote play/pause/seek while suppressing our own onStateChange echo.
-  // Apply a remote play/pause/seek while suppressing our own onStateChange echo.
+  // Plays MUTED until the user has given a gesture — that's the only way
+  // browsers allow sound.
+  let shouldBePlaying = false;
+
   function applyRemote(time, playing) {
     if (!player || !playerReady) return;
+    shouldBePlaying = playing;
     markSuppressed(1500);
     if (time > 0) player.seekTo(time, true);
     if (playing) {
-      if (!playerUnlocked) {
-        // Most browsers allow muted autoplay; unmute shortly after
+      if (audioBlocked || !hasGesture) {
+        // Autoplay policy: muted playback is allowed without a gesture
         player.mute();
         player.playVideo();
-        setTimeout(() => { player.unMute(); playerUnlocked = true; }, 150);
+        audioBlocked = true;
+        setStatus('🔇 Sound is on but muted — click to unmute');
       } else {
         player.playVideo();
       }
     } else {
       player.pauseVideo();
+      setStatus('Connected ✓');
     }
   }
 
@@ -411,10 +432,11 @@
         player.loadVideoById(vid, Math.floor(time) || 0);
         try { setNowPlaying('♪ ' + (player.getVideoData().title || 'Audio')); } catch (e) {}
         if (playing) {
-          if (!playerUnlocked) {
+          if (audioBlocked || !hasGesture) {
             player.mute();
             player.playVideo();
-            setTimeout(() => { player.unMute(); playerUnlocked = true; }, 150);
+            audioBlocked = true;
+            setStatus('🔇 Sound is on but muted — click to unmute');
           } else {
             player.playVideo();
           }
