@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Audio Sync</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0d1b2a, #1b263b);
+      color: #e0e1dd;
+    }
+
+    .container {
+      width: min(560px, 95vw);
+      border-radius: 16px;
+      padding: 24px;
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(14px);
+      text-align: center;
+      position: relative;
+    }
+
+    h1 { margin: 0 0 14px; font-size: 1.6rem; }
+    h3 { margin: 0 0 10px; color: #ffc857; }
+
+    .login  { display: block; }
+    .player { display: none; }
+
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    input {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 1rem;
+      background: rgba(255, 255, 255, 0.12);
+      color: #eef;
+      flex: 1;
+      min-width: 150px;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 1rem;
+      background: #ffc857;
+      color: #0a0a0a;
+      cursor: pointer;
+      font-weight: 600;
+      transition: transform 120ms ease, filter 120ms ease;
+    }
+
+    button:hover { transform: translateY(-1px); filter: brightness(1.05); }
+
+    .chat-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #eef;
+    }
+
+    .chat-panel {
+      display: none;
+      position: fixed;
+      top: 0; right: 0;
+      width: 300px;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(10px);
+      padding: 20px;
+      box-shadow: -5px 0 15px rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+      box-sizing: border-box;
+    }
+
+    .chat-messages {
+      height: calc(100vh - 160px);
+      overflow-y: auto;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .chat-messages p { margin: 5px 0; font-size: 0.9rem; word-break: break-word; }
+
+    .chat-input { display: flex; gap: 10px; }
+    .chat-input input { flex: 1; }
+
+    .controls { display: flex; gap: 14px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+    .controls button { font-size: 1.2rem; padding: 14px 26px; }
+
+    #nowPlaying {
+      margin-top: 16px;
+      font-size: 0.95rem;
+      color: #b8c4ff;
+      min-height: 1.2em;
+    }
+
+    #status {
+      font-size: 0.8rem;
+      color: #9ca;
+      margin-top: 8px;
+    }
+
+    .muted-note { font-size: 0.75rem; color: #9ca; margin-top: 6px; }
+
+    /* The YouTube player is hidden — we only want the audio */
+    #player { position: absolute; width: 1px; height: 1px; left: -9999px; top: 0; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ── Login section ── -->
+  <div class="login">
+    <h1>SyncTube — Listen Together</h1>
+    <div class="row">
+      <input id="usernameInput" placeholder="Enter your username" />
+      <input id="roomInput"     placeholder="Enter room name" />
+      <button id="joinBtn">Join Room</button>
+    </div>
+    <div class="muted-note">Your friends join with the same room name to listen in sync.</div>
+  </div>
+
+  <!-- ── Player section ── -->
+  <div class="player">
+    <h1>Room: <span id="roomName"></span></h1>
+    <div id="status">Connecting…</div>
+
+    <div class="row" style="margin-top:14px;">
+      <input id="mediaUrlInput" placeholder="Paste a YouTube link, e.g. https://youtu.be/dQw4w9WgXcQ" />
+      <button onclick="setMedia()">Load Audio</button>
+    </div>
+
+    <div id="nowPlaying">No audio loaded yet — paste a YouTube link above.</div>
+
+    <div class="controls">
+      <button onclick="playAudio()">▶ Play</button>
+      <button onclick="pauseAudio()">⏸ Pause</button>
+      <button onclick="copyInvite()">🔗 Invite</button>
+    </div>
+
+    <button id="chatToggleBtn" class="chat-btn">💬 Chat</button>
+
+    <!-- Hidden YouTube audio player -->
+    <div id="player"></div>
+
+    <!-- ── Chat panel ── -->
+    <div id="chatPanel" class="chat-panel">
+      <h3>
+        Chat
+        <button id="closeChat"
+                style="float:right;background:none;border:none;color:#ffc857;font-size:1.2em;cursor:pointer;">×</button>
+        <button id="minimizeChat"
+                style="float:right;margin-right:8px;background:none;border:none;color:#ffc857;font-size:1.2em;cursor:pointer;">−</button>
+      </h3>
+      <div class="chat-messages" id="chatMessages"></div>
+      <div class="chat-input">
+        <input id="chatInput" placeholder="Type a message…" />
+        <button onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+  // ── DOM refs ──────────────────────────────────────────────────────────────
+  const loginDiv      = document.querySelector('.login');
+  const playerDiv     = document.querySelector('.player');
+  const usernameInput = document.getElementById('usernameInput');
+  const roomInput     = document.getElementById('roomInput');
+  const joinBtn       = document.getElementById('joinBtn');
+  const roomNameEl    = document.getElementById('roomName');
+  const chatMessages  = document.getElementById('chatMessages');
+  const chatInput     = document.getElementById('chatInput');
+  const chatToggleBtn = document.getElementById('chatToggleBtn');
+  const chatPanel     = document.getElementById('chatPanel');
+  const statusEl      = document.getElementById('status');
+  const nowPlayingEl  = document.getElementById('nowPlaying');
+  const mediaUrlInput = document.getElementById('mediaUrlInput');
+
+  let ws            = null;
+  let currentRoom   = null;
+  let username      = null;
+  let currentMedia  = null;      // canonical youtube URL in the room
+  let reconnectAttempts = 0;
+  let manualClose   = false;
+
+  let player        = null;
+  let playerReady   = false;
+  let playerUnlocked = false;    // set after first user gesture
+  let applyingRemote = false;    // true while applying a remote command
+  let pendingSync   = null;      // { time, playing } applied once player ready
+
+  // ── YouTube IFrame API (audio only) ──────────────────────────────────────
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+      width: 1,
+      height: 1,
+      playerVars: { autoplay: 0, controls: 0, rel: 0, disablekb: 1, fs: 0 },
+      events: {
+        onReady: () => {
+          playerReady = true;
+          if (pendingSync) {
+            const s = pendingSync;
+            pendingSync = null;
+            applyingRemote = true;
+            player.seekTo(s.time, true);
+            if (s.playing) player.playVideo(); else player.pauseVideo();
+            applyingRemote = false;
+          } else if (currentMedia) {
+            // Media was requested before the API was ready
+            loadMedia(currentMedia, 0, false);
+          }
+        },
+        onStateChange: (event) => {
+          if (applyingRemote) return;
+          const state = event.data;
+          if (state === YT.PlayerState.PLAYING) {
+            send({ type: 'play', roomId: currentRoom, username, time: player.getCurrentTime() });
+          } else if (state === YT.PlayerState.PAUSED) {
+            send({ type: 'pause', roomId: currentRoom, username, time: player.getCurrentTime() });
+          }
+        }
+      }
+    });
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  function addMessage(text) {
+    const p = document.createElement('p');
+    p.textContent = text;
+    chatMessages.appendChild(p);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  function setStatus(text) {
+    statusEl.textContent = text;
+  }
+
+  function extractVideoId(url) {
+    const u = (url || '').trim();
+    const patterns = [
+      /youtu\.be\/([^?#/]{11})/,
+      /youtube\.com\/watch\?.*v=([^&#]{11})/,
+      /youtube\.com\/shorts\/([^?#/]{11})/,
+      /youtube\.com\/embed\/([^?#/]{11})/
+    ];
+    for (const re of patterns) {
+      const m = u.match(re);
+      if (m) return m[1];
+    }
+    return null;
+  }
+
+  function setNowPlaying(title) {
+    nowPlayingEl.textContent = title ? `♪ ${title}` : 'No audio loaded yet — paste a YouTube link above.';
+  }
+
+  // Unlock audio playback on the first user gesture (browser autoplay policy).
+  function unlockAudio() {
+    playerUnlocked = true;
+    if (player && playerReady) {
+      player.playVideo();
+      player.pauseVideo();
+      player.seekTo(0, true);
+    }
+  }
+
+  // Safety net for the autoplay policy on remote clients.
+  function unlockAndPlay(time, playing) {
+    const apply = () => {
+      applyingRemote = true;
+      player.seekTo(time, true);
+      if (playing) player.playVideo(); else player.pauseVideo();
+      applyingRemote = false;
+    };
+    if (playing && !playerUnlocked) {
+      // Play muted first; most browsers allow muted autoplay
+      player.mute();
+      apply();
+      setTimeout(() => { player.unMute(); playerUnlocked = true; }, 120);
+    } else {
+      apply();
+    }
+  }
+
+  // ── WebSocket ─────────────────────────────────────────────────────────────
+  function connectWebSocket(onOpen) {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const url   = `${proto}://${location.host}/ws`;
+
+    ws = new WebSocket(url);
+
+    ws.onopen = () => {
+      reconnectAttempts = 0;
+      setStatus('Connected ✓');
+      if (onOpen) onOpen();
+    };
+
+    ws.onclose = () => {
+      setStatus('Disconnected — reconnecting…');
+      if (!manualClose && currentRoom) {
+        const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 15000);
+        reconnectAttempts++;
+        setTimeout(() => {
+          if (currentRoom) connectWebSocket(() => {
+            send({ type: 'joinRoom', roomId: currentRoom, username });
+          });
+        }, delay);
+      } else {
+        setStatus('Disconnected');
+      }
+    };
+
+    ws.onerror = () => { /* onclose handles reconnect */ };
+
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+
+      switch (data.type) {
+        case 'media':
+          loadMedia(data.mediaUrl, data.time, data.playing);
+          setNowPlaying('Loading audio…');
+          break;
+
+        case 'play':
+          ensureReady(() => unlockAndPlay(data.time, true));
+          break;
+
+        case 'pause':
+          ensureReady(() => {
+            applyingRemote = true;
+            player.pauseVideo();
+            if (data.time > 0) player.seekTo(data.time, true);
+            applyingRemote = false;
+          });
+          break;
+
+        case 'chat':
+          addMessage(`${data.username}: ${data.message}`);
+          break;
+
+        case 'userJoined':
+          addMessage(`✦ ${data.username} joined`);
+          break;
+
+        case 'userLeft':
+          addMessage(`✦ ${data.username} left`);
+          break;
+
+        case 'sync':
+          if (data.mediaUrl) {
+            loadMedia(data.mediaUrl, data.time, data.playing);
+          } else {
+            setStatus('Connected ✓ — paste a YouTube link to start');
+            setNowPlaying(null);
+          }
+          break;
+
+        case 'error':
+          setStatus(data.message || 'Error');
+          break;
+      }
+    };
+  }
+
+  function send(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(obj));
+    }
+  }
+
+  function ensureReady(cb) {
+    if (!currentMedia) { setStatus('No audio loaded yet'); return; }
+    if (playerReady) { cb(); return; }
+    const t = setInterval(() => {
+      if (playerReady) { clearInterval(t); cb(); }
+    }, 100);
+  }
+
+  function loadMedia(mediaUrl, time, playing) {
+    const vid = extractVideoId(mediaUrl);
+    if (!vid) { setStatus('Invalid video'); return; }
+
+    const normalized = 'https://www.youtube.com/watch?v=' + vid;
+
+    if (currentMedia !== normalized) {
+      currentMedia = normalized;
+      if (playerReady) {
+        applyingRemote = true;
+        player.loadVideoById(vid, Math.floor(time) || 0);
+        if (playing) { applyingRemote = false; unlockAndPlay(time, true); return; }
+        player.pauseVideo();
+        applyingRemote = false;
+      } else {
+        pendingSync = { time, playing };
+      }
+    } else {
+      // Same audio, just re-sync position/state
+      if (playing) unlockAndPlay(time, true);
+      else {
+        applyingRemote = true;
+        player.seekTo(time, true);
+        player.pauseVideo();
+        applyingRemote = false;
+      }
+    }
+  }
+
+  // ── Join room ─────────────────────────────────────────────────────────────
+  function joinRoom() {
+    let user = usernameInput.value.trim();
+    let room = roomInput.value.trim();
+
+    const params = new URLSearchParams(location.search);
+    if (!room && params.get('room')) room = params.get('room');
+    if (!user && params.get('user')) user = params.get('user');
+
+    if (!user || !room) return;
+
+    username    = user;
+    currentRoom = room;
+    roomNameEl.textContent = room;
+
+    loginDiv.style.display  = 'none';
+    playerDiv.style.display = 'block';
+
+    connectWebSocket(() => {
+      send({ type: 'joinRoom', roomId: currentRoom, username });
+    });
+  }
+
+  joinBtn.addEventListener('click', () => { unlockAudio(); joinRoom(); });
+  usernameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { unlockAudio(); joinRoom(); } });
+  roomInput.addEventListener('keydown',     e => { if (e.key === 'Enter') { unlockAudio(); joinRoom(); } });
+
+  window.addEventListener('beforeunload', () => {
+    manualClose = true;
+    if (ws) ws.close();
+  });
+
+  // ── Playback controls ─────────────────────────────────────────────────────
+  function setMedia() {
+    const url = mediaUrlInput.value.trim();
+    if (!url || !currentRoom) return;
+    send({ type: 'setMedia', roomId: currentRoom, username, message: url });
+    mediaUrlInput.value = '';
+    setNowPlaying('Loading audio…');
+  }
+
+  function playAudio() {
+    if (!currentRoom) return;
+    unlockAudio();
+    let t = 0;
+    if (playerReady) { t = player.getCurrentTime() || 0; player.playVideo(); }
+    send({ type: 'play', roomId: currentRoom, username, time: t });
+  }
+
+  function pauseAudio() {
+    if (!currentRoom) return;
+    let t = 0;
+    if (playerReady) { t = player.getCurrentTime() || 0; player.pauseVideo(); }
+    send({ type: 'pause', roomId: currentRoom, username, time: t });
+  }
+
+  function copyInvite() {
+    const url = `${location.origin}/app?room=${encodeURIComponent(currentRoom)}`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url)
+        .then(() => setStatus('Invite link copied ✓'))
+        .catch(() => setStatus('Copy failed — press Ctrl+C'));
+    }
+  }
+
+  // ── Chat ──────────────────────────────────────────────────────────────────
+  function sendMessage() {
+    const message = chatInput.value.trim();
+    if (!message || !currentRoom) return;
+    send({ type: 'chat', roomId: currentRoom, username, message });
+    addMessage(`${username}: ${message}`);
+    chatInput.value = '';
+  }
+
+  chatInput.addEventListener('keypress', e => { if (e.key === 'Enter') sendMessage(); });
+  mediaUrlInput.addEventListener('keypress', e => { if (e.key === 'Enter') setMedia(); });
+
+  // ── Chat panel toggle ─────────────────────────────────────────────────────
+  chatToggleBtn.addEventListener('click', () => {
+    chatPanel.style.display = chatPanel.style.display === 'block' ? 'none' : 'block';
+  });
+
+  document.getElementById('closeChat').addEventListener('click', () => {
+    chatPanel.style.display = 'none';
+  });
+
+  document.getElementById('minimizeChat').addEventListener('click', () => {
+    const msgs = document.getElementById('chatMessages');
+    msgs.style.display = msgs.style.display === 'none' ? 'block' : 'none';
+  });
+</script>
+</body>
+</html>

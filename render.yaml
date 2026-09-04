@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: audio-sync-app
+    runtime: java
+    plan: free
+    buildCommand: mvn -DskipTests clean package
+    startCommand: java -jar target/audio-sync-app-1.0.0.jar
+    healthCheckPath: /
+    envVars:
+      - key: REDIS_HOST
+        sync: false
+      - key: REDIS_PORT
+        value: 6379
+      - key: REDIS_PASSWORD
+        sync: false

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Audio Sync - Login/Signup</title>
+<style>
+body {
+  margin: 0;
+  font-family: 'Segoe UI', sans-serif;
+  background: #0f172a;
+  color: white;
+  display: flex;
+  height: 100vh;
+}
+
+.left {
+  flex: 1;
+  background: linear-gradient(135deg, #111827, #1e293b);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 60px;
+}
+
+.left h1 {
+  font-size: 40px;
+  margin-bottom: 20px;
+}
+
+.left p {
+  color: #9ca3af;
+}
+
+.right {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.login-box {
+  width: 320px;
+}
+
+input {
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 15px;
+  border: none;
+  border-radius: 8px;
+  background: #1e293b;
+  color: white;
+}
+
+input:focus {
+  outline: 2px solid #f43f5e;
+}
+
+button {
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #f43f5e, #f59e0b);
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover {
+  opacity: 0.9;
+}
+
+.small {
+  margin-top: 10px;
+  color: #9ca3af;
+  text-align: center;
+}
+
+.toggle {
+  margin-top: 20px;
+  text-align: center;
+}
+
+.toggle button {
+  background: none;
+  border: none;
+  color: #fbbf24;
+  cursor: pointer;
+  text-decoration: underline;
+}
+</style>
+</head>
+<body>
+
+<div class="left">
+  <h1 id="title">Welcome Back</h1>
+  <p id="desc">Log in to sync audio with friends. Join rooms and chat in real-time.</p>
+</div>
+
+<div class="right">
+  <div class="login-box">
+    <h2 id="form-title">Login</h2>
+
+    <div id="login-form">
+      <input type="text" placeholder="Username" id="login-username">
+      <input type="password" placeholder="Password" id="login-password">
+      <button onclick="login()">Login</button>
+    </div>
+
+    <div id="signup-form" style="display: none;">
+      <input type="text" placeholder="Username" id="signup-username">
+      <input type="password" placeholder="Password" id="signup-password">
+      <button onclick="signup()">Create Account</button>
+    </div>
+
+    <div class="toggle">
+      <span id="toggle-text">Don't have an account? </span><button onclick="toggleForm()">Sign Up</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let isLogin = true;
+
+function toggleForm() {
+  isLogin = !isLogin;
+  const loginForm = document.getElementById("login-form");
+  const signupForm = document.getElementById("signup-form");
+  const title = document.getElementById("title");
+  const desc = document.getElementById("desc");
+  const formTitle = document.getElementById("form-title");
+  const toggleText = document.getElementById("toggle-text");
+  const toggleBtn = document.querySelector(".toggle button");
+
+  if (isLogin) {
+    loginForm.style.display = "block";
+    signupForm.style.display = "none";
+    title.textContent = "Welcome Back";
+    desc.textContent = "Log in to sync audio with friends. Join rooms and chat in real-time.";
+    formTitle.textContent = "Login";
+    toggleText.textContent = "Don't have an account? ";
+    toggleBtn.textContent = "Sign Up";
+  } else {
+    loginForm.style.display = "none";
+    signupForm.style.display = "block";
+    title.textContent = "Create your account";
+    desc.textContent = "Sign up to sync audio with friends. Once you're in, you can join rooms and chat.";
+    formTitle.textContent = "Sign Up";
+    toggleText.textContent = "Already have an account? ";
+    toggleBtn.textContent = "Login";
+  }
+}
+
+async function login() {
+  const username = document.getElementById("login-username").value;
+  const password = document.getElementById("login-password").value;
+
+  if (!username || !password) {
+    alert("Enter username and password");
+    return;
+  }
+
+  const res = await fetch("/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password })
+  });
+
+  const text = await res.text();
+
+  if (text === "Login successful") {
+    window.location.href = "/app";
+  } else {
+    alert(text);
+  }
+}
+
+async function signup() {
+  const username = document.getElementById("signup-username").value;
+  const password = document.getElementById("signup-password").value;
+
+  if (!username || !password) {
+    alert("Enter username and password");
+    return;
+  }
+
+  const res = await fetch("/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password })
+  });
+
+  const text = await res.text();
+
+  if (text === "Signup successful") {
+    alert("Account created! Please log in.");
+    toggleForm(); // Switch to login
+  } else {
+    alert(text);
+  }
+}
+</script>
+
+</body>
+</html>
