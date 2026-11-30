@@ -17,7 +17,7 @@
     }
 
     .container {
-      width: min(560px, 95vw);
+      width: min(600px, 95vw);
       border-radius: 16px;
       padding: 24px;
       background: rgba(255, 255, 255, 0.06);
@@ -41,7 +41,7 @@
       justify-content: center;
     }
 
-    input {
+    input[type="text"] {
       border: none;
       border-radius: 10px;
       padding: 10px 14px;
@@ -50,12 +50,18 @@
       color: #eef;
       flex: 1;
       min-width: 150px;
+      outline: none;
+      box-sizing: border-box;
+    }
+
+    input[type="text"]:focus {
+      outline: 2px solid #ffc857;
     }
 
     button {
       border: none;
       border-radius: 10px;
-      padding: 10px 14px;
+      padding: 10px 16px;
       font-size: 1rem;
       background: #ffc857;
       color: #0a0a0a;
@@ -80,7 +86,7 @@
       top: 0; right: 0;
       width: 300px;
       height: 100vh;
-      background: rgba(0, 0, 0, 0.85);
+      background: rgba(0, 0, 0, 0.88);
       backdrop-filter: blur(10px);
       padding: 20px;
       box-shadow: -5px 0 15px rgba(0, 0, 0, 0.5);
@@ -95,6 +101,7 @@
       border-radius: 10px;
       padding: 10px;
       margin-bottom: 10px;
+      text-align: left;
     }
 
     .chat-messages p { margin: 5px 0; font-size: 0.9rem; word-break: break-word; }
@@ -102,33 +109,98 @@
     .chat-input { display: flex; gap: 10px; }
     .chat-input input { flex: 1; }
 
-    .controls { display: flex; gap: 14px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
-    .controls button { font-size: 1.2rem; padding: 14px 26px; }
+    /* Media player frame container */
+    .player-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 320px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      margin: 16px 0 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+
+    .player-wrapper iframe, .player-wrapper #player {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border: none;
+    }
+
+    .unmute-banner {
+      display: none;
+      background: rgba(255, 200, 87, 0.15);
+      border: 1px solid rgba(255, 200, 87, 0.4);
+      color: #ffc857;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      margin-top: 8px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    /* Scrubber / Progress Bar */
+    .progress-container {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 12px 0 6px;
+      font-size: 0.85rem;
+      color: #b8c4ff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-container input[type="range"] {
+      flex: 1;
+      accent-color: #ffc857;
+      cursor: pointer;
+      height: 6px;
+      border-radius: 3px;
+      outline: none;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .controls button {
+      font-size: 1rem;
+      padding: 10px 18px;
+    }
 
     #nowPlaying {
-      margin-top: 16px;
+      margin-top: 10px;
       font-size: 0.95rem;
+      font-weight: 500;
       color: #b8c4ff;
       min-height: 1.2em;
     }
 
     #status {
-      font-size: 0.8rem;
+      font-size: 0.85rem;
       color: #9ca;
-      margin-top: 8px;
+      margin-top: 6px;
+    }
+
+    .user-badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      background: rgba(255, 200, 87, 0.2);
+      color: #ffc857;
+      padding: 2px 8px;
+      border-radius: 12px;
+      margin-left: 8px;
+      vertical-align: middle;
     }
 
     .muted-note { font-size: 0.75rem; color: #9ca; margin-top: 6px; }
-
-    /* The YouTube player is hidden — we only want the audio.
-   Kept in normal flow to avoid off-screen compositing glitches/flicker. */
-    #player {
-      width: 1px;
-      height: 1px;
-      opacity: 0;
-      overflow: hidden;
-      pointer-events: none;
-    }
   </style>
 </head>
 <body>
@@ -136,37 +208,53 @@
 
   <!-- ── Login section ── -->
   <div class="login">
-    <h1>SyncTube — Listen Together</h1>
+    <h1>SyncTube — Listen & Watch Together</h1>
     <div class="row">
-      <input id="usernameInput" placeholder="Enter your username" />
-      <input id="roomInput"     placeholder="Enter room name" />
+      <input type="text" id="usernameInput" placeholder="Enter your username" />
+      <input type="text" id="roomInput"     placeholder="Enter room name" />
       <button id="joinBtn">Join Room</button>
     </div>
-    <div class="muted-note">Your friends join with the same room name to listen in sync.</div>
+    <div class="muted-note">Your friends join with the same room name to watch and listen in sync.</div>
   </div>
 
   <!-- ── Player section ── -->
   <div class="player">
-    <h1>Room: <span id="roomName"></span></h1>
+    <h1>Room: <span id="roomName"></span> <span id="userCountBadge" class="user-badge">1 online</span></h1>
     <div id="status">Connecting…</div>
 
     <div class="row" style="margin-top:14px;">
-      <input id="mediaUrlInput" placeholder="Paste a YouTube link, e.g. https://youtu.be/dQw4w9WgXcQ" />
-      <button onclick="setMedia()">Load Audio</button>
+      <input type="text" id="mediaUrlInput" placeholder="Paste YouTube link or ID (e.g. dQw4w9WgXcQ)" />
+      <button onclick="setMedia()">Load Video</button>
     </div>
 
-    <div id="nowPlaying">No audio loaded yet — paste a YouTube link above.</div>
+    <!-- YouTube Video / Audio Player -->
+    <div class="player-wrapper">
+      <div id="player"></div>
+    </div>
+
+    <div id="unmuteBanner" class="unmute-banner" onclick="unlockAudio();">
+      🔇 Sound is muted by browser policy. Tap anywhere to enable audio.
+    </div>
+
+    <div id="nowPlaying">No media loaded yet — paste a YouTube link above.</div>
+
+    <!-- Audio/Video Progress / Scrubber Bar -->
+    <div class="progress-container">
+      <span id="currentTimeDisplay">0:00</span>
+      <input type="range" id="progressBar" min="0" max="100" value="0" step="0.1" />
+      <span id="durationDisplay">0:00</span>
+    </div>
 
     <div class="controls">
-      <button onclick="playAudio()">▶ Play</button>
-      <button onclick="pauseAudio()">⏸ Pause</button>
+      <button id="rewindBtn" onclick="skipAudio(-10)" title="Rewind 10 seconds">⏪ -10s</button>
+      <button id="playBtn" onclick="playAudio()">▶ Play</button>
+      <button id="pauseBtn" onclick="pauseAudio()">⏸ Pause</button>
+      <button id="forwardBtn" onclick="skipAudio(10)" title="Fast Forward 10 seconds">⏩ +10s</button>
+      <button id="muteBtn" onclick="toggleMute()">🔊 Mute</button>
       <button onclick="copyInvite()">🔗 Invite</button>
     </div>
 
     <button id="chatToggleBtn" class="chat-btn">💬 Chat</button>
-
-    <!-- Hidden YouTube audio player -->
-    <div id="player"></div>
 
     <!-- ── Chat panel ── -->
     <div id="chatPanel" class="chat-panel">
@@ -179,7 +267,7 @@
       </h3>
       <div class="chat-messages" id="chatMessages"></div>
       <div class="chat-input">
-        <input id="chatInput" placeholder="Type a message…" />
+        <input type="text" id="chatInput" placeholder="Type a message…" />
         <button onclick="sendMessage()">Send</button>
       </div>
     </div>
@@ -189,70 +277,120 @@
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
   // ── DOM refs ──────────────────────────────────────────────────────────────
-  const loginDiv      = document.querySelector('.login');
-  const playerDiv     = document.querySelector('.player');
-  const usernameInput = document.getElementById('usernameInput');
-  const roomInput     = document.getElementById('roomInput');
-  const joinBtn       = document.getElementById('joinBtn');
-  const roomNameEl    = document.getElementById('roomName');
-  const chatMessages  = document.getElementById('chatMessages');
-  const chatInput     = document.getElementById('chatInput');
-  const chatToggleBtn = document.getElementById('chatToggleBtn');
-  const chatPanel     = document.getElementById('chatPanel');
-  const statusEl      = document.getElementById('status');
-  const nowPlayingEl  = document.getElementById('nowPlaying');
-  const mediaUrlInput = document.getElementById('mediaUrlInput');
+  const loginDiv           = document.querySelector('.login');
+  const playerDiv          = document.querySelector('.player');
+  const usernameInput      = document.getElementById('usernameInput');
+  const roomInput          = document.getElementById('roomInput');
+  const joinBtn            = document.getElementById('joinBtn');
+  const roomNameEl         = document.getElementById('roomName');
+  const userCountBadge     = document.getElementById('userCountBadge');
+  const chatMessages       = document.getElementById('chatMessages');
+  const chatInput          = document.getElementById('chatInput');
+  const chatToggleBtn      = document.getElementById('chatToggleBtn');
+  const chatPanel          = document.getElementById('chatPanel');
+  const statusEl           = document.getElementById('status');
+  const nowPlayingEl       = document.getElementById('nowPlaying');
+  const mediaUrlInput      = document.getElementById('mediaUrlInput');
+  const progressBar        = document.getElementById('progressBar');
+  const currentTimeDisplay = document.getElementById('currentTimeDisplay');
+  const durationDisplay    = document.getElementById('durationDisplay');
+  const muteBtn            = document.getElementById('muteBtn');
+  const unmuteBanner       = document.getElementById('unmuteBanner');
 
-  let ws            = null;
-  let currentRoom   = null;
-  let username      = null;
-  let currentMedia  = null;      // canonical youtube URL in the room
-  let reconnectAttempts = 0;
-  let manualClose   = false;
+  // ── State variables ───────────────────────────────────────────────────────
+  let ws                 = null;
+  let currentRoom        = null;
+  let username           = null;
+  let currentMedia       = null; // canonical YouTube URL
+  let reconnectAttempts  = 0;
+  let manualClose        = false;
 
-  let player         = null;
-  let playerReady    = false;
-  let hasGesture     = false;     // user clicked/tapped somewhere on the page
-  let audioBlocked   = true;      // true until the browser grants audio
-  let suppressUntil  = 0;         // ignore onStateChange until this timestamp
-  let pendingSync    = null;      // { time, playing } applied once player ready
+  let player             = null;
+  let playerReady        = false;
+  let hasUserInteracted  = false;
+  let pendingSync        = null; // { vid, time, playing }
 
-  // Ignore YouTube state events we triggered ourselves, for a short window.
-  // YouTube fires onStateChange ASYNCHRONOUSLY after a command, so we can't use
-  // a synchronous flag — that caused an infinite play/pause echo loop.
-  function markSuppressed(ms) {
-    suppressUntil = Math.max(suppressUntil, Date.now() + ms);
-  }
+  // Strict echo suppression & synchronization timestamps
+  let ignoreStateChangeUntil = 0;
+  let lastSeekTimestamp      = 0;
+  let isUserSeeking          = false;
+  let isRoomPlaying          = false;
+  let roomBaseTime           = 0;
+  let roomBaseTimestamp      = 0;
 
-  // ── YouTube IFrame API (audio only) ──────────────────────────────────────
+  // ── YouTube IFrame API Initialization ─────────────────────────────────────
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
-      width: 1,
-      height: 1,
-      playerVars: { autoplay: 0, controls: 0, rel: 0, disablekb: 1, fs: 0 },
+      width: '100%',
+      height: '100%',
+      playerVars: {
+        autoplay: 0,
+        controls: 1, // enable native controls & video display
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        enablejsapi: 1,
+        origin: window.location.origin
+      },
       events: {
-        onReady: () => {
-          playerReady = true;
-          if (pendingSync) {
-            const s = pendingSync;
-            pendingSync = null;
-            applyRemote(s.time, s.playing);
-          } else if (currentMedia) {
-            // Media was requested before the API was ready
-            loadMedia(currentMedia, 0, false);
-          }
-        },
-        onStateChange: (event) => {
-          if (Date.now() < suppressUntil) return;
-          const state = event.data;
-          if (state === YT.PlayerState.PLAYING) {
-            send({ type: 'play', roomId: currentRoom, username, time: player.getCurrentTime() });
-          } else if (state === YT.PlayerState.PAUSED && currentMedia) {
-            send({ type: 'pause', roomId: currentRoom, username, time: player.getCurrentTime() });
-          }
-        }
+        onReady: onPlayerReady,
+        onStateChange: onPlayerStateChange,
+        onError: onPlayerError
       }
     });
+  }
+
+  function onPlayerReady(event) {
+    playerReady = true;
+    if (hasUserInteracted) {
+      try { player.unMute(); } catch (e) {}
+    }
+
+    if (pendingSync) {
+      const s = pendingSync;
+      pendingSync = null;
+      loadMediaInternal(s.vid, s.time, s.playing);
+    } else if (currentMedia) {
+      const vid = extractVideoId(currentMedia);
+      if (vid) loadMediaInternal(vid, 0, false);
+    }
+  }
+
+  function onPlayerStateChange(event) {
+    // If state change occurred within suppression window (from button, seek, or remote event), IGNORE!
+    if (Date.now() < ignoreStateChangeUntil) {
+      return;
+    }
+
+    // If user clicked inside the YouTube video directly:
+    if (event.data === YT.PlayerState.PLAYING) {
+      const t = player.getCurrentTime() || 0;
+      isRoomPlaying = true;
+      roomBaseTime = t;
+      roomBaseTimestamp = Date.now();
+      ignoreStateChangeUntil = Date.now() + 2000;
+      send({ type: 'play', roomId: currentRoom, username, time: t });
+      setStatus('Playing ▶');
+    } else if (event.data === YT.PlayerState.PAUSED && currentMedia) {
+      const t = player.getCurrentTime() || 0;
+      isRoomPlaying = false;
+      roomBaseTime = t;
+      roomBaseTimestamp = Date.now();
+      ignoreStateChangeUntil = Date.now() + 2000;
+      send({ type: 'pause', roomId: currentRoom, username, time: t });
+      setStatus('Paused ⏸');
+    }
+  }
+
+  function onPlayerError(event) {
+    console.warn("YouTube player error:", event.data);
+    let msg = "Playback error (" + event.data + ")";
+    if (event.data === 101 || event.data === 150) {
+      msg = "Embedding restricted by YouTube owner. Please try another link.";
+    } else if (event.data === 2) {
+      msg = "Invalid YouTube video ID.";
+    }
+    setStatus(msg);
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -267,8 +405,18 @@
     statusEl.textContent = text;
   }
 
+  function formatTime(seconds) {
+    if (isNaN(seconds) || seconds < 0) return '0:00';
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
   function extractVideoId(url) {
-    const u = (url || '').trim();
+    if (!url) return null;
+    const u = url.trim();
+    if (/^[a-zA-Z0-9_-]{11}$/.test(u)) return u;
+
     const patterns = [
       /youtu\.be\/([^?#/]{11})/,
       /youtube\.com\/watch\?.*v=([^&#]{11})/,
@@ -283,54 +431,81 @@
   }
 
   function setNowPlaying(title) {
-    nowPlayingEl.textContent = title ? `♪ ${title}` : 'No audio loaded yet — paste a YouTube link above.';
+    nowPlayingEl.textContent = title ? `♪ ${title}` : 'No media loaded yet — paste a YouTube link above.';
   }
 
-  // Called on a REAL user gesture (button click / any click on the page).
-  // Browsers only allow unmuted playback inside a user gesture, so we wait for
-  // one before un-muting. Before any gesture we always play muted so sync works.
+  // ── Browser Audio Autoplay Unlock ─────────────────────────────────────────
   function unlockAudio() {
-    hasGesture = true;
-    if (!player || !playerReady) { audioBlocked = true; return; }
-    audioBlocked = false;
-    try { player.unMute(); } catch (e) {}
-    if (shouldBePlaying && player.getPlayerState?.() !== YT.PlayerState.PLAYING) {
-      player.playVideo();
+    hasUserInteracted = true;
+    if (player && playerReady) {
+      try {
+        player.unMute();
+        unmuteBanner.style.display = 'none';
+      } catch (e) {}
     }
-    setStatus('Connected ✓');
   }
 
-  // Any click/keypress anywhere counts as the unlock gesture.
   document.addEventListener('pointerdown', unlockAudio, { passive: true });
   document.addEventListener('keydown', unlockAudio, { passive: true });
 
-  // Apply a remote play/pause/seek while suppressing our own onStateChange echo.
-  // Plays MUTED until the user has given a gesture — that's the only way
-  // browsers allow sound.
-  let shouldBePlaying = false;
-
-  function applyRemote(time, playing) {
+  // ── Remote Command Handlers ───────────────────────────────────────────────
+  function applyRemotePlay(time) {
     if (!player || !playerReady) return;
-    shouldBePlaying = playing;
-    markSuppressed(1500);
-    if (time > 0) player.seekTo(time, true);
-    if (playing) {
-      if (audioBlocked || !hasGesture) {
-        // Autoplay policy: muted playback is allowed without a gesture
-        player.mute();
-        player.playVideo();
-        audioBlocked = true;
-        setStatus('🔇 Sound is on but muted — click to unmute');
-      } else {
-        player.playVideo();
-      }
-    } else {
-      player.pauseVideo();
-      setStatus('Connected ✓');
-    }
+    const targetTime = Math.max(0, time);
+    ignoreStateChangeUntil = Date.now() + 2500;
+    lastSeekTimestamp = Date.now();
+    isRoomPlaying = true;
+    roomBaseTime = targetTime;
+    roomBaseTimestamp = Date.now();
+
+    player.seekTo(targetTime, true);
+    try {
+      player.unMute();
+      unmuteBanner.style.display = 'none';
+    } catch (e) {}
+
+    player.playVideo();
+    currentTimeDisplay.textContent = formatTime(targetTime);
+    setStatus('Playing ▶');
   }
 
-  // ── WebSocket ─────────────────────────────────────────────────────────────
+  function applyRemotePause(time) {
+    if (!player || !playerReady) return;
+    const targetTime = Math.max(0, time);
+    ignoreStateChangeUntil = Date.now() + 2500;
+    lastSeekTimestamp = Date.now();
+    isRoomPlaying = false;
+    roomBaseTime = targetTime;
+    roomBaseTimestamp = Date.now();
+
+    player.seekTo(targetTime, true);
+    player.pauseVideo();
+    currentTimeDisplay.textContent = formatTime(targetTime);
+    setStatus('Paused ⏸');
+  }
+
+  function applyRemoteSeek(time, playing) {
+    if (!player || !playerReady) return;
+    const targetTime = Math.max(0, time);
+    ignoreStateChangeUntil = Date.now() + 2500;
+    lastSeekTimestamp = Date.now();
+    isRoomPlaying = playing;
+    roomBaseTime = targetTime;
+    roomBaseTimestamp = Date.now();
+
+    player.seekTo(targetTime, true);
+    if (playing) {
+      try { player.unMute(); } catch (e) {}
+      player.playVideo();
+      setStatus('Playing ▶');
+    } else {
+      player.pauseVideo();
+      setStatus('Paused ⏸');
+    }
+    currentTimeDisplay.textContent = formatTime(targetTime);
+  }
+
+  // ── WebSocket Connection & Handlers ───────────────────────────────────────
   function connectWebSocket(onOpen) {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const url   = `${proto}://${location.host}/ws`;
@@ -358,51 +533,67 @@
       }
     };
 
-    ws.onerror = () => { /* onclose handles reconnect */ };
+    ws.onerror = (err) => {
+      console.warn("WebSocket error:", err);
+    };
 
     ws.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-
-      switch (data.type) {
-        case 'media':
-          loadMedia(data.mediaUrl, data.time, data.playing);
-          setNowPlaying('Loading audio…');
-          break;
-
-        case 'play':
-          ensureReady(() => applyRemote(data.time, true));
-          break;
-
-        case 'pause':
-          ensureReady(() => applyRemote(data.time, false));
-          break;
-
-        case 'chat':
-          addMessage(`${data.username}: ${data.message}`);
-          break;
-
-        case 'userJoined':
-          addMessage(`✦ ${data.username} joined`);
-          break;
-
-        case 'userLeft':
-          addMessage(`✦ ${data.username} left`);
-          break;
-
-        case 'sync':
-          if (data.mediaUrl) {
-            loadMedia(data.mediaUrl, data.time, data.playing);
-          } else {
-            setStatus('Connected ✓ — paste a YouTube link to start');
-            setNowPlaying(null);
-          }
-          break;
-
-        case 'error':
-          setStatus(data.message || 'Error');
-          break;
+      try {
+        const data = JSON.parse(event.data);
+        handleIncomingMessage(data);
+      } catch (err) {
+        console.error("Malformed WebSocket message:", event.data);
       }
     };
+  }
+
+  function handleIncomingMessage(data) {
+    switch (data.type) {
+      case 'media':
+        loadMedia(data.mediaUrl, data.time, data.playing);
+        setNowPlaying('Loading video…');
+        break;
+
+      case 'play':
+        ensureReady(() => applyRemotePlay(data.time));
+        break;
+
+      case 'pause':
+        ensureReady(() => applyRemotePause(data.time));
+        break;
+
+      case 'seek':
+        ensureReady(() => applyRemoteSeek(data.time, data.playing));
+        break;
+
+      case 'sync':
+        if (data.users && Array.isArray(data.users)) {
+          userCountBadge.textContent = `${data.users.length} online`;
+        }
+        if (data.mediaUrl) {
+          loadMedia(data.mediaUrl, data.time, data.playing);
+        } else {
+          setStatus('Connected ✓ — paste a YouTube link to start');
+          setNowPlaying(null);
+        }
+        break;
+
+      case 'userJoined':
+        addMessage(`✦ ${data.username} joined`);
+        break;
+
+      case 'userLeft':
+        addMessage(`✦ ${data.username} left`);
+        break;
+
+      case 'chat':
+        addMessage(`${data.username}: ${data.message}`);
+        break;
+
+      case 'error':
+        setStatus(data.message || 'Error');
+        break;
+    }
   }
 
   function send(obj) {
@@ -412,47 +603,129 @@
   }
 
   function ensureReady(cb) {
-    if (!currentMedia) { setStatus('No audio loaded yet'); return; }
+    if (!currentMedia) { setStatus('No media loaded yet'); return; }
     if (playerReady) { cb(); return; }
     const t = setInterval(() => {
       if (playerReady) { clearInterval(t); cb(); }
     }, 100);
   }
 
+  // ── Media Loading ─────────────────────────────────────────────────────────
   function loadMedia(mediaUrl, time, playing) {
     const vid = extractVideoId(mediaUrl);
-    if (!vid) { setStatus('Invalid video'); return; }
+    if (!vid) { setStatus('Invalid YouTube URL or ID'); return; }
 
     const normalized = 'https://www.youtube.com/watch?v=' + vid;
+    currentMedia = normalized;
+    isRoomPlaying = playing;
+    roomBaseTime = time;
+    roomBaseTimestamp = Date.now();
+    lastSeekTimestamp = Date.now();
+    ignoreStateChangeUntil = Date.now() + 3000;
 
-    if (currentMedia !== normalized) {
-      currentMedia = normalized;
-      if (playerReady) {
-        markSuppressed(2000);
-        player.loadVideoById(vid, Math.floor(time) || 0);
-        try { setNowPlaying('♪ ' + (player.getVideoData().title || 'Audio')); } catch (e) {}
-        if (playing) {
-          if (audioBlocked || !hasGesture) {
-            player.mute();
-            player.playVideo();
-            audioBlocked = true;
-            setStatus('🔇 Sound is on but muted — click to unmute');
-          } else {
-            player.playVideo();
-          }
-        } else {
-          player.pauseVideo();
-        }
-      } else {
-        pendingSync = { time, playing };
-      }
+    if (playerReady) {
+      loadMediaInternal(vid, time, playing);
     } else {
-      // Same audio, just re-sync position/state
-      applyRemote(time, playing);
+      pendingSync = { vid, time, playing };
     }
   }
 
-  // ── Join room ─────────────────────────────────────────────────────────────
+  function loadMediaInternal(vid, time, playing) {
+    ignoreStateChangeUntil = Date.now() + 3000;
+    lastSeekTimestamp = Date.now();
+    const startTime = Math.max(0, Math.floor(time) || 0);
+
+    if (playing) {
+      player.loadVideoById(vid, startTime);
+      try {
+        player.unMute();
+        unmuteBanner.style.display = 'none';
+      } catch (e) {}
+      setStatus('Playing ▶');
+    } else {
+      player.cueVideoById(vid, startTime);
+      setStatus('Paused ⏸');
+    }
+
+    // Refresh video title once loaded
+    setTimeout(() => {
+      if (player && player.getVideoData) {
+        const title = player.getVideoData().title;
+        if (title) setNowPlaying(title);
+      }
+    }, 1200);
+  }
+
+  // ── Scrubber & Intelligent Drift Correction Loop (Runs every 500ms) ────────
+  setInterval(() => {
+    if (!player || !playerReady) return;
+
+    try {
+      const currTime = player.getCurrentTime() || 0;
+      const duration = player.getDuration() || 0;
+
+      // Update time displays and progress bar
+      if (!isUserSeeking) {
+        currentTimeDisplay.textContent = formatTime(currTime);
+        durationDisplay.textContent = formatTime(duration);
+        if (duration > 0) {
+          progressBar.value = (currTime / duration) * 100;
+        }
+      }
+
+      // Check if sound is muted by browser policy
+      if (player.isMuted && player.isMuted() && hasUserInteracted && isRoomPlaying) {
+        unmuteBanner.style.display = 'block';
+      } else {
+        unmuteBanner.style.display = 'none';
+      }
+
+      // Intelligent background drift correction:
+      // Only runs when:
+      // 1. Room is supposed to be playing
+      // 2. Local player is in active PLAYING state (1)
+      // 3. User is not currently dragging slider
+      // 4. Player is not in cooldown window (3 seconds after seek/play)
+      const playerState = (player.getPlayerState && typeof player.getPlayerState === 'function') ? player.getPlayerState() : -1;
+      const isCoolingDown = (Date.now() - lastSeekTimestamp < 3000) || (Date.now() < ignoreStateChangeUntil);
+
+      if (isRoomPlaying && playerState === YT.PlayerState.PLAYING && !isUserSeeking && !isCoolingDown) {
+        const expectedTime = roomBaseTime + (Date.now() - roomBaseTimestamp) / 1000;
+        const drift = Math.abs(currTime - expectedTime);
+
+        // If drift exceeds 1.5 seconds, resync smoothly
+        if (drift > 1.5 && expectedTime < (duration || Infinity)) {
+          console.log(`[Drift Correction] Local: ${currTime.toFixed(2)}, Expected: ${expectedTime.toFixed(2)}, Drift: ${drift.toFixed(2)}s. Resyncing.`);
+          ignoreStateChangeUntil = Date.now() + 2500;
+          lastSeekTimestamp = Date.now();
+          player.seekTo(expectedTime, true);
+        }
+      }
+    } catch (e) {}
+  }, 500);
+
+  // ── Scrubber User Drag Handlers ────────────────────────────────────────────
+  progressBar.addEventListener('mousedown', () => { isUserSeeking = true; });
+  progressBar.addEventListener('touchstart', () => { isUserSeeking = true; }, { passive: true });
+
+  progressBar.addEventListener('input', () => {
+    if (player && playerReady) {
+      const duration = player.getDuration() || 0;
+      const seekToTime = (progressBar.value / 100) * duration;
+      currentTimeDisplay.textContent = formatTime(seekToTime);
+    }
+  });
+
+  progressBar.addEventListener('change', () => {
+    isUserSeeking = false;
+    if (player && playerReady) {
+      const duration = player.getDuration() || 0;
+      const seekToTime = (progressBar.value / 100) * duration;
+      seekAudio(seekToTime);
+    }
+  });
+
+  // ── Join Room ─────────────────────────────────────────────────────────────
   function joinRoom() {
     let user = usernameInput.value.trim();
     let room = roomInput.value.trim();
@@ -484,27 +757,102 @@
     if (ws) ws.close();
   });
 
-  // ── Playback controls ─────────────────────────────────────────────────────
+  // ── Playback Controls ─────────────────────────────────────────────────────
   function setMedia() {
     const url = mediaUrlInput.value.trim();
     if (!url || !currentRoom) return;
     send({ type: 'setMedia', roomId: currentRoom, username, message: url });
     mediaUrlInput.value = '';
-    setNowPlaying('Loading audio…');
+    setNowPlaying('Loading video…');
   }
 
   function playAudio() {
     if (!currentRoom) return;
     unlockAudio();
-    if (playerReady) player.playVideo();
-    // No manual send: onStateChange fires for the sender and broadcasts once,
-    // so remote clients get the exact same currentTime.
+
+    const t = (player && playerReady) ? (player.getCurrentTime() || 0) : 0;
+    ignoreStateChangeUntil = Date.now() + 2500;
+    lastSeekTimestamp = Date.now();
+    isRoomPlaying = true;
+    roomBaseTime = t;
+    roomBaseTimestamp = Date.now();
+
+    send({ type: 'play', roomId: currentRoom, username, time: t });
+    if (player && playerReady) {
+      player.playVideo();
+      setStatus('Playing ▶');
+    }
   }
 
   function pauseAudio() {
     if (!currentRoom) return;
-    if (playerReady) player.pauseVideo();
-    // No manual send: onStateChange handles the broadcast.
+
+    const t = (player && playerReady) ? (player.getCurrentTime() || 0) : 0;
+    ignoreStateChangeUntil = Date.now() + 2500;
+    lastSeekTimestamp = Date.now();
+    isRoomPlaying = false;
+    roomBaseTime = t;
+    roomBaseTimestamp = Date.now();
+
+    send({ type: 'pause', roomId: currentRoom, username, time: t });
+    if (player && playerReady) {
+      player.pauseVideo();
+      setStatus('Paused ⏸');
+    }
+  }
+
+  function skipAudio(seconds) {
+    if (!currentRoom || !player || !playerReady) return;
+    let curr = 0;
+    try {
+      curr = player.getCurrentTime() || 0;
+    } catch (e) {
+      curr = roomBaseTime || 0;
+    }
+    let duration = 0;
+    try {
+      duration = player.getDuration() || 0;
+    } catch (e) {}
+
+    let target = curr + seconds;
+    if (duration > 0) {
+      target = Math.max(0, Math.min(duration, target));
+    } else {
+      target = Math.max(0, target);
+    }
+    seekAudio(target);
+  }
+
+  function seekAudio(time) {
+    if (!currentRoom) return;
+    const targetTime = Math.max(0, time);
+    ignoreStateChangeUntil = Date.now() + 2500;
+    lastSeekTimestamp = Date.now();
+    roomBaseTime = targetTime;
+    roomBaseTimestamp = Date.now();
+
+    send({ type: 'seek', roomId: currentRoom, username, time: targetTime });
+
+    if (player && playerReady) {
+      player.seekTo(targetTime, true);
+      if (isRoomPlaying) {
+        player.playVideo();
+      }
+    }
+    currentTimeDisplay.textContent = formatTime(targetTime);
+    setStatus((isRoomPlaying ? 'Playing ▶' : 'Paused ⏸') + ' (' + formatTime(targetTime) + ')');
+  }
+
+  function toggleMute() {
+    if (!player || !playerReady) return;
+    if (player.isMuted()) {
+      player.unMute();
+      muteBtn.textContent = '🔊 Mute';
+      unmuteBanner.style.display = 'none';
+    } else {
+      player.mute();
+      muteBtn.textContent = '🔇 Unmute';
+    }
   }
 
   function copyInvite() {

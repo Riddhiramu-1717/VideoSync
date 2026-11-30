@@ -29,12 +29,23 @@ public class PlaybackService {
         return roomLocks.computeIfAbsent(roomId, k -> new Object());
     }
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PlaybackService.class);
+
     public RoomState getRoom(String roomId) {
-        return roomRedisTemplate.opsForValue().get(key(roomId));
+        try {
+            return roomRedisTemplate.opsForValue().get(key(roomId));
+        } catch (Exception e) {
+            log.warn("Failed to retrieve room state for {}: {}", roomId, e.getMessage());
+            return null;
+        }
     }
 
     private void save(RoomState state) {
-        roomRedisTemplate.opsForValue().set(key(state.getRoomId()), state);
+        try {
+            roomRedisTemplate.opsForValue().set(key(state.getRoomId()), state);
+        } catch (Exception e) {
+            log.error("Failed to save room state for {}: {}", state.getRoomId(), e.getMessage());
+        }
     }
 
     public RoomState joinRoom(String roomId, String username) {
@@ -77,7 +88,8 @@ public class PlaybackService {
             if (state == null) return null;
             state.setMediaUrl(mediaUrl);
             state.setPlaying(false);
-            state.setCurrentTime(time);
+            state.setCurrentTime(Math.max(0.0, time));
+            state.setLastPlayTimestamp(0);
             save(state);
             return state;
         }
@@ -88,7 +100,8 @@ public class PlaybackService {
             RoomState state = getRoom(roomId);
             if (state == null) return null;
             state.setPlaying(true);
-            state.setCurrentTime(time);
+            state.setCurrentTime(Math.max(0.0, time));
+            state.setLastPlayTimestamp(System.currentTimeMillis());
             save(state);
             return state;
         }
@@ -99,7 +112,23 @@ public class PlaybackService {
             RoomState state = getRoom(roomId);
             if (state == null) return null;
             state.setPlaying(false);
-            state.setCurrentTime(time);
+            state.setCurrentTime(Math.max(0.0, time));
+            state.setLastPlayTimestamp(0);
+            save(state);
+            return state;
+        }
+    }
+
+    public RoomState seek(String roomId, double time) {
+        synchronized (getRoomLock(roomId)) {
+            RoomState state = getRoom(roomId);
+            if (state == null) return null;
+            state.setCurrentTime(Math.max(0.0, time));
+            if (state.isPlaying()) {
+                state.setLastPlayTimestamp(System.currentTimeMillis());
+            } else {
+                state.setLastPlayTimestamp(0);
+            }
             save(state);
             return state;
         }

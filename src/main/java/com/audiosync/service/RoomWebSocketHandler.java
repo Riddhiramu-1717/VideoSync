@@ -74,6 +74,8 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
             case "joinRoom" -> handleJoin(session, msg);
             case "play"     -> handlePlay(session, msg);
             case "pause"    -> handlePause(session, msg);
+            case "seek"     -> handleSeek(session, msg);
+            case "sync"     -> handleSync(session, msg);
             case "chat"     -> handleChat(session, msg);
             case "setMedia" -> handleSetMedia(session, msg);
             default         -> log.warn("Unknown message type: {}", msg.getType());
@@ -110,7 +112,7 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
         if (!isInRoom(session, msg.getRoomId())) return;
         RoomState state = playbackService.play(msg.getRoomId(), msg.getTime());
         if (state == null) return; // room does not exist
-        log.debug("Play in room {} at {}", msg.getRoomId(), msg.getTime());
+        log.info("Play in room {} at {} by {}", msg.getRoomId(), msg.getTime(), msg.getUsername());
         broadcastToRoom(msg.getRoomId(), session, buildPlaybackEvent("play", msg.getRoomId(), msg.getUsername(), msg.getTime(), state));
     }
 
@@ -118,8 +120,24 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
         if (!isInRoom(session, msg.getRoomId())) return;
         RoomState state = playbackService.pause(msg.getRoomId(), msg.getTime());
         if (state == null) return; // room does not exist
-        log.debug("Pause in room {} at {}", msg.getRoomId(), msg.getTime());
+        log.info("Pause in room {} at {} by {}", msg.getRoomId(), msg.getTime(), msg.getUsername());
         broadcastToRoom(msg.getRoomId(), session, buildPlaybackEvent("pause", msg.getRoomId(), msg.getUsername(), msg.getTime(), state));
+    }
+
+    private void handleSeek(WebSocketSession session, WsMessage msg) {
+        if (!isInRoom(session, msg.getRoomId())) return;
+        RoomState state = playbackService.seek(msg.getRoomId(), msg.getTime());
+        if (state == null) return;
+        log.info("Seek in room {} to {} by {}", msg.getRoomId(), msg.getTime(), msg.getUsername());
+        broadcastToRoom(msg.getRoomId(), session, buildPlaybackEvent("seek", msg.getRoomId(), msg.getUsername(), msg.getTime(), state));
+    }
+
+    private void handleSync(WebSocketSession session, WsMessage msg) {
+        if (!isInRoom(session, msg.getRoomId())) return;
+        RoomState state = playbackService.getRoom(msg.getRoomId());
+        if (state != null) {
+            sendToSession(session, buildSyncEvent(state, msg.getRoomId(), msg.getUsername()));
+        }
     }
 
     private void handleSetMedia(WebSocketSession session, WsMessage msg) {
@@ -147,7 +165,14 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
      * Returns null if it can't be extracted.
      */
     private static String extractYouTubeId(String url) {
+        if (url == null) return null;
         String u = url.trim();
+
+        // Direct 11-character video ID
+        if (u.matches("^[a-zA-Z0-9_-]{11}$")) {
+            return u;
+        }
+
         // youtu.be/<id>
         int be = u.indexOf("youtu.be/");
         if (be >= 0) {
@@ -156,30 +181,42 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
             if (q >= 0) id = id.substring(0, q);
             int slash = id.indexOf('/');
             if (slash >= 0) id = id.substring(0, slash);
-            return id.isEmpty() ? null : id;
+            int hash = id.indexOf('#');
+            if (hash >= 0) id = id.substring(0, hash);
+            return (id.length() == 11) ? id : (id.isEmpty() ? null : id);
         }
+
         // youtube.com/watch?v=<id> or /shorts/<id> or /embed/<id>
         int v = u.indexOf("v=");
         if (v >= 0) {
             String id = u.substring(v + 2);
             int amp = id.indexOf('&');
             if (amp >= 0) id = id.substring(0, amp);
-            if (id.length() == 11) return id;
+            int hash = id.indexOf('#');
+            if (hash >= 0) id = id.substring(0, hash);
+            if (id.length() >= 11) return id.substring(0, 11);
         }
+
         int shorts = u.indexOf("/shorts/");
         if (shorts >= 0) {
             String id = u.substring(shorts + "/shorts/".length());
             int q = id.indexOf('?');
             if (q >= 0) id = id.substring(0, q);
-            if (id.length() == 11) return id;
+            int hash = id.indexOf('#');
+            if (hash >= 0) id = id.substring(0, hash);
+            if (id.length() >= 11) return id.substring(0, 11);
         }
+
         int embed = u.indexOf("/embed/");
         if (embed >= 0) {
             String id = u.substring(embed + "/embed/".length());
             int q = id.indexOf('?');
             if (q >= 0) id = id.substring(0, q);
-            if (id.length() == 11) return id;
+            int hash = id.indexOf('#');
+            if (hash >= 0) id = id.substring(0, hash);
+            if (id.length() >= 11) return id.substring(0, 11);
         }
+
         return null;
     }
 
@@ -215,11 +252,11 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
 
     private void sendToSession(WebSocketSession session, String json) {
         try {
-            if (session.isOpen()) {
+            if (session != null && session.isOpen()) {
                 session.sendMessage(new TextMessage(json));
             }
-        } catch (IOException e) {
-            log.error("Failed to send to session {}: {}", session.getId(), e.getMessage());
+        } catch (Exception e) {
+            log.debug("Failed to send message to session {}: {}", (session != null ? session.getId() : "null"), e.getMessage());
         }
     }
 
@@ -249,15 +286,20 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
 
     private String buildSyncEvent(RoomState state, String roomId, String username) {
         try {
-            // Send full state so a (re)connecting client can seek to the right position
+            double syncTime = (state != null) ? state.getCalculatedCurrentTime() : 0.0;
+            boolean isPlaying = (state != null) && state.isPlaying();
+            String mediaUrl = (state != null && state.getMediaUrl() != null) ? state.getMediaUrl() : "";
+            java.util.List<String> users = (state != null && state.getUsers() != null) ? state.getUsers() : java.util.List.of();
+
             return objectMapper.writeValueAsString(Map.of(
-                "type",     "sync",
-                "roomId",   roomId,
-                "username", username,
-                "time",     state.getCurrentTime(),
-                "playing",  state.isPlaying(),
-                "mediaUrl", state.getMediaUrl() == null ? "" : state.getMediaUrl(),
-                "users",    state.getUsers()
+                "type",       "sync",
+                "roomId",     roomId != null ? roomId : "",
+                "username",   username != null ? username : "",
+                "time",       syncTime,
+                "playing",    isPlaying,
+                "mediaUrl",   mediaUrl,
+                "users",      users,
+                "serverTime", System.currentTimeMillis()
             ));
         } catch (Exception e) {
             return "{}";
@@ -265,17 +307,19 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     }
 
     /**
-     * Broadcast event for play/pause that also carries the current media URL
-     * so a client that somehow missed the media can still load the right video.
+     * Broadcast event for play/pause/seek that also carries the current media URL
+     * and current playback state.
      */
     private String buildPlaybackEvent(String type, String roomId, String username, double time, RoomState state) {
         try {
             return objectMapper.writeValueAsString(Map.of(
-                "type",     type,
-                "roomId",   roomId,
-                "username", username,
-                "time",     time,
-                "mediaUrl", state.getMediaUrl() == null ? "" : state.getMediaUrl()
+                "type",       type,
+                "roomId",     roomId != null ? roomId : "",
+                "username",   username != null ? username : "",
+                "time",       time,
+                "playing",    state != null && state.isPlaying(),
+                "mediaUrl",   (state != null && state.getMediaUrl() != null) ? state.getMediaUrl() : "",
+                "serverTime", System.currentTimeMillis()
             ));
         } catch (Exception e) {
             return "{}";
@@ -288,12 +332,13 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     private String buildMediaEvent(String roomId, String username, String mediaUrl, RoomState state) {
         try {
             return objectMapper.writeValueAsString(Map.of(
-                "type",     "media",
-                "roomId",   roomId,
-                "username", username,
-                "mediaUrl", mediaUrl,
-                "time",     state.getCurrentTime(),
-                "playing",  state.isPlaying()
+                "type",       "media",
+                "roomId",     roomId != null ? roomId : "",
+                "username",   username != null ? username : "",
+                "mediaUrl",   mediaUrl != null ? mediaUrl : "",
+                "time",       state != null ? state.getCalculatedCurrentTime() : 0.0,
+                "playing",    state != null && state.isPlaying(),
+                "serverTime", System.currentTimeMillis()
             ));
         } catch (Exception e) {
             return "{}";
